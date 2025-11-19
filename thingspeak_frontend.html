@@ -1,0 +1,242 @@
+<!--
+Enhanced ThingSpeak Frontend — single-file HTML
+Use this file to preview a beautiful, themed dashboard inspired by the YouTube short.
+
+LOCAL IMAGE used as logo (uploaded by user):
+/mnt/data/ff736a7d-1188-4cae-9688-927d29b7eeb8.png
+
+HOW THIS FILE WORKS:
+- Integration is OFF by default and the page uses safe mock data so nothing will fail.
+- When you're ready to integrate ThingSpeak: toggle Integration ON, enter Channel ID and Read API Key, then uncomment the fetch block (comment markers include clear instructions).
+- To preview: save as `thingspeak_frontend.html` and run `python -m http.server 8000` then open `http://localhost:8000/thingspeak_frontend.html`.
+
+-->
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>IoT — Neon Dashboard for ThingSpeak</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+    :root{
+      --bg:#061021; --card:#07172a; --muted:#8aa0c6; --accent1:#00f5a0; --accent2:#7c5cff; --glass:rgba(255,255,255,0.03);
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:radial-gradient(1200px 600px at 10% 10%, rgba(124,92,255,0.06), transparent), radial-gradient(900px 400px at 90% 90%, rgba(0,245,160,0.03), transparent), linear-gradient(180deg,var(--bg),#02101a);font-family:Inter,system-ui,Segoe UI,Roboto,Arial;color:#e6eef8}
+    .wrap{max-width:1200px;margin:28px auto;padding:22px}
+    header{display:flex;gap:16px;align-items:center}
+    .logo{width:84px;height:84px;border-radius:18px;overflow:hidden;border:1px solid rgba(255,255,255,0.04);box-shadow:0 12px 40px rgba(2,6,23,0.7)}
+    .logo img{width:100%;height:100%;object-fit:cover}
+    h1{margin:0;font-size:22px}
+    .lead{color:var(--muted);margin-top:4px}
+
+    .topbar{display:flex;justify-content:space-between;align-items:center;margin-top:18px}
+    .controls{display:flex;gap:10px;align-items:center}
+    input,select{background:transparent;border:1px solid rgba(255,255,255,0.06);color:inherit;padding:10px;border-radius:10px;min-width:140px}
+    button{padding:10px 14px;border-radius:10px;border:0;cursor:pointer;font-weight:600}
+    .btn-primary{background:linear-gradient(90deg,var(--accent2),#06b6d4);color:#02101a}
+    .btn-ghost{background:transparent;border:1px solid rgba(255,255,255,0.04);color:var(--muted)}
+
+    .grid{display:grid;grid-template-columns:1fr 380px;gap:18px;margin-top:18px}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:14px;padding:16px;border:1px solid rgba(255,255,255,0.03);box-shadow:0 8px 30px rgba(2,6,23,0.6)}
+    .stat{display:flex;align-items:center;justify-content:space-between;padding:12px;border-radius:12px;background:linear-gradient(90deg, rgba(124,92,255,0.04), rgba(0,245,160,0.02));margin-bottom:10px}
+    .small{font-size:13px;color:var(--muted)}
+
+    .charts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    canvas{width:100% !important;height:260px !important}
+
+    .sensor-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+    .chip{padding:8px 10px;border-radius:999px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.03);font-weight:600}
+
+    footer{margin-top:20px;color:var(--muted);font-size:13px}
+    @media(max-width:1000px){.grid{grid-template-columns:1fr}.charts{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="logo"><img src="/mnt/data/ff736a7d-1188-4cae-9688-927d29b7eeb8.png" alt="logo"></div>
+      <div>
+        <h1>Neon IoT Dashboard</h1>
+        <div class="lead">Smart, themed frontend for ThingSpeak — clean visuals, export, and mock-safe mode.</div>
+      </div>
+    </header>
+
+    <div class="topbar">
+      <div class="controls">
+        <input id="channelId" placeholder="Channel ID (e.g. 123456)" />
+        <input id="readKey" placeholder="Read API Key (optional)" />
+        <select id="results"><option value="20">Last 20</option><option value="50">50</option><option value="100">100</option></select>
+        <button class="btn-primary" id="loadBtn">Load</button>
+        <button class="btn-ghost" id="exportBtn">Export CSV</button>
+      </div>
+
+      <div style="display:flex;gap:12px;align-items:center">
+        <div id="integrationToggle" class="chip">Integration: <strong id="intState" style="margin-left:8px">OFF</strong></div>
+        <div class="small" id="status">Status: mock data</div>
+      </div>
+    </div>
+
+    <section class="grid">
+      <main class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div>
+            <div class="small">Live preview</div>
+            <h2 style="margin:6px 0">Environmental Sensors</h2>
+          </div>
+          <div class="small">Theme: Neon • Smart • Minimal</div>
+        </div>
+
+        <div class="charts" style="margin-top:12px">
+          <div class="card" style="padding:12px">
+            <div class="small">Temperature — Field 1</div>
+            <canvas id="chart1"></canvas>
+          </div>
+          <div class="card" style="padding:12px">
+            <div class="small">Humidity — Field 2</div>
+            <canvas id="chart2"></canvas>
+          </div>
+        </div>
+
+        <div style="margin-top:14px">
+          <h3 style="margin:6px 0">Recent entries</h3>
+          <div id="latestContainer"></div>
+        </div>
+
+        <div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <div class="chip">Auto-updates: <span id="autoState">OFF</span></div>
+          <button class="btn-ghost" id="toggleAuto">Toggle Auto (10s)</button>
+          <div class="small">Tip: Toggle Integration ON and supply Channel ID to connect real data. Fetch code is commented for safety.</div>
+        </div>
+      </main>
+
+      <aside class="card">
+        <h3 style="margin-top:0">Controls & Info</h3>
+        <div class="small">Mock-safe by default. When integration is ON, the page will attempt to fetch from ThingSpeak if you uncomment the fetch block (instructions below).</div>
+
+        <h4 class="small" style="margin-top:12px">How to integrate later</h4>
+        <ol class="small">
+          <li>Open this HTML file in an editor and find the section labeled <code>// REAL fetch function: commented out</code>.</li>
+          <li>Uncomment the fetch function and the call to it (both are clearly marked).</li>
+          <li>Set Integration to ON in the UI, enter Channel ID and Read API key (if private), then press Load.</li>
+        </ol>
+
+        <h4 class="small" style="margin-top:12px">GitHub Pages preview</h4>
+        <ol class="small">
+          <li>Upload this file to your repo as <code>thingspeak_frontend.html</code>.</li>
+          <li>Enable GitHub Pages in Settings → Pages → Branch: main → root.</li>
+          <li>Visit <code>https://your-username.github.io/your-repo/thingspeak_frontend.html</code>.</li>
+        </ol>
+
+        <h4 class="small" style="margin-top:12px">Note about CORS</h4>
+        <div class="small">ThingSpeak API usually allows cross-origin requests for public channels. If blocked, host the page locally (python -m http.server) or use a tiny proxy.</div>
+      </aside>
+    </section>
+
+    <footer>Made for Divija • Inspired by your short. Local image used: <code>/mnt/data/ff736a7d-1188-4cae-9688-927d29b7eeb8.png</code></footer>
+  </div>
+
+  <script>
+    // --- Mock data generator ---
+    function generateMock(n=20){
+      const base = Date.now();
+      const feeds = [];
+      for(let i=0;i<n;i++){
+        const ts = new Date(base - (n-i)*60000).toISOString();
+        feeds.push({created_at:ts,field1:(22 + Math.sin(i/3)*3 + Math.random()*1.5).toFixed(2),field2:(58 + Math.cos(i/4)*5 + Math.random()*2).toFixed(2) });
+      }
+      return {channel:{name:'Mock Channel'},feeds};
+    }
+
+    // --- Charts ---
+    const ctx1 = document.getElementById('chart1').getContext('2d');
+    const ctx2 = document.getElementById('chart2').getContext('2d');
+    const chart1 = new Chart(ctx1,{type:'line',data:{labels:[],datasets:[{label:'Temperature',data:[],tension:0.25,fill:true}]},options:{scales:{x:{display:true}}}});
+    const chart2 = new Chart(ctx2,{type:'line',data:{labels:[],datasets:[{label:'Humidity',data:[],tension:0.25,fill:true}]},options:{scales:{x:{display:true}}}});
+
+    function updateLatestPanel(channel){
+      const container = document.getElementById('latestContainer'); container.innerHTML='';
+      const last = channel.feeds[channel.feeds.length-1];
+      if(!last){ container.innerHTML='<div class="small">No data</div>'; return }
+      const time = last.created_at || '';
+      const t = document.createElement('div'); t.className='small'; t.textContent = 'Last entry: '+new Date(time).toLocaleString(); container.appendChild(t);
+      for(let i=1;i<=8;i++){
+        const k='field'+i; if(last[k]===undefined) continue; const el=document.createElement('div'); el.className='stat'; el.innerHTML=`<div class='small'>Field ${i}</div><div style='font-weight:800'>${last[k]}</div>`; container.appendChild(el);
+      }
+    }
+
+    function prepareSeries(channel,field){
+      return {
+        labels: channel.feeds.map(f=>new Date(f.created_at).toLocaleTimeString()),
+        values: channel.feeds.map(f=>{const v=f['field'+field]; return v===null||v===undefined?null:Number(v)})
+      }
+    }
+
+    // REAL fetch function (commented out for safety) - uncomment when integrating
+    /*
+    async function fetchFeeds(channelId, results, readKey){
+      const base = `https://api.thingspeak.com/channels/${channelId}/feeds.json`;
+      const params = new URLSearchParams(); params.set('results', results); if(readKey) params.set('api_key', readKey);
+      const url = base + '?' + params.toString();
+      const resp = await fetch(url);
+      if(!resp.ok) throw new Error('HTTP '+resp.status);
+      const data = await resp.json();
+      if(!data.feeds) throw new Error('No feeds returned');
+      return data;
+    }
+    */
+
+    // --- UI logic ---
+    let integrationOn=false; let autoOn=false; let autoTimer=null; let lastData=null;
+    const intState = document.getElementById('intState'); const status = document.getElementById('status');
+    const toggleEl = document.getElementById('integrationToggle'); toggleEl.addEventListener('click', ()=>{integrationOn=!integrationOn; intState.textContent=integrationOn?'ON':'OFF'; status.textContent = integrationOn? 'Integration ON — fetch commented, showing mock' : 'Status: mock data';});
+
+    document.getElementById('loadBtn').addEventListener('click', async ()=>{
+      const channelId = document.getElementById('channelId').value.trim();
+      const readKey = document.getElementById('readKey').value.trim();
+      const results = Number(document.getElementById('results').value);
+      status.textContent='Loading...';
+      try{
+        let data;
+        if(!integrationOn){ data = generateMock(results); }
+        else{
+          if(!channelId){ alert('Enter Channel ID'); status.textContent='Integration ON but no Channel ID'; return }
+          // When ready: uncomment fetchFeeds above and use this line:
+          // data = await fetchFeeds(channelId, results, readKey);
+          // For safety while fetch is commented, fall back to mock but show warning
+          data = generateMock(results);
+          status.textContent='Integration ON but fetch is commented. Showing mock data. To enable, uncomment fetchFeeds.';
+        }
+        lastData = data;
+        const s1 = prepareSeries(data,1); chart1.data.labels = s1.labels; chart1.data.datasets[0].data = s1.values; chart1.update();
+        const s2 = prepareSeries(data,2); chart2.data.labels = s2.labels; chart2.data.datasets[0].data = s2.values; chart2.update();
+        updateLatestPanel(data);
+        status.textContent='Rendered';
+      }catch(err){ console.error(err); status.textContent='Error: '+err.message; alert('Load failed: '+err.message) }
+    });
+
+    // Export CSV
+    document.getElementById('exportBtn').addEventListener('click', ()=>{
+      const data = lastData || generateMock(20);
+      const rows = [['created_at','field1','field2']];
+      data.feeds.forEach(f=>rows.push([f.created_at,f.field1,f.field2]));
+      const csv = rows.map(r=>r.map(v=>`"${(v||'').toString().replace(/"/g,'""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv],{type:'text/csv'}); const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href=url; a.download='thingspeak_export.csv'; a.click(); URL.revokeObjectURL(url);
+    });
+
+    // Auto toggle
+    document.getElementById('toggleAuto').addEventListener('click', ()=>{
+      autoOn = !autoOn; document.getElementById('autoState').textContent = autoOn?'ON':'OFF';
+      if(autoOn){ autoTimer = setInterval(()=>document.getElementById('loadBtn').click(),10000); }
+      else{ clearInterval(autoTimer); }
+    });
+
+    // Auto-load mock on open
+    document.getElementById('loadBtn').click();
+  </script>
+</body>
+</html>
